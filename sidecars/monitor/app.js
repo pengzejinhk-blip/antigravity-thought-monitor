@@ -71,20 +71,20 @@
     } catch {}
   }
 
-  function applyTheme(mode) {
+  function applyTheme(mode, persist = true) {
     const next = THEME_MODES.includes(mode) ? mode : 'auto';
     state.theme = next;
     document.documentElement.setAttribute('data-theme', next);
     els.themeBtn.textContent = THEME_LABELS[next];
-    writePref('theme', next);
+    if (persist) writePref('theme', next);
   }
 
-  function applyTranslateMode(mode) {
+  function applyTranslateMode(mode, persist = true) {
     const next = TRANSLATE_MODES.includes(mode) ? mode : 'off';
     state.translateMode = next;
     els.translateBtn.textContent = TRANSLATE_LABELS[next];
     els.translateBtn.classList.toggle('active', next !== 'off');
-    writePref('translateMode', next);
+    if (persist) writePref('translateMode', next);
   }
 
   function textHash(str) {
@@ -793,9 +793,19 @@
     scheduleNextPoll();
   });
 
-  // Initialize preferences
-  applyTheme(readPref('theme', 'auto'));
-  applyTranslateMode(readPref('translateMode', 'off'));
+  // Initialize preferences (allow optional URL query overrides without mutating saved prefs)
+  const queryTheme = params.get('theme');
+  const queryTranslate = params.get('translate');
+  if (THEME_MODES.includes(queryTheme)) {
+    applyTheme(queryTheme, false);
+  } else {
+    applyTheme(readPref('theme', 'auto'));
+  }
+  if (TRANSLATE_MODES.includes(queryTranslate)) {
+    applyTranslateMode(queryTranslate, false);
+  } else {
+    applyTranslateMode(readPref('translateMode', 'off'));
+  }
   state.onlyThinking = readPref('onlyThinking', '1') !== '0';
   els.onlyThinkingToggle.checked = state.onlyThinking;
   state.autoScroll = readPref('autoScroll', '1') !== '0';

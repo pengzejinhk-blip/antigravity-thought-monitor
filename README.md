@@ -1,6 +1,33 @@
-# Antigravity Thought Monitor（思维链实时监视器）
+<div align="center">
+  <img src="assets/logo.svg" width="84" height="84" alt="Antigravity Thought Monitor Logo" />
+  <h1>Antigravity Thought Monitor</h1>
+  <p><strong>Google Antigravity 右侧面板实时思维链监视器（支持 0-Token 免费机翻）</strong></p>
+  <p>
+    <a href="https://github.com/pengzejinhk-blip/antigravity-thought-monitor/releases/latest"><img src="https://img.shields.io/github/v/release/pengzejinhk-blip/antigravity-thought-monitor?color=2563eb" alt="Latest Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16a34a" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D22-339933" alt="Node.js >= 22" />
+    <img src="https://img.shields.io/badge/Dependencies-Zero-64748b" alt="Zero Dependencies" />
+  </p>
+</div>
 
 在 Google Antigravity 右侧辅助面板（Sidecar Aux Pane）实时查看当前会话的 AI 思维链（`thinking` 思考摘要）与工具执行步骤，方便在长任务执行期间随时审阅思路、发现方向偏差并及时介入。
+
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/preview-dark-bilingual.png" alt="深色 · 中英双语模式" width="100%" /><br />
+      <sub><strong>深色模式 · 中英双语</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/preview-light-zh.png" alt="浅色 · 纯中文译文模式" width="100%" /><br />
+      <sub><strong>浅色模式 · 纯中文译文</strong></sub>
+    </td>
+  </tr>
+</table>
+
+<sub>以上截图使用虚构演示会话渲染，不包含任何真实对话或个人信息。</sub>
 
 ## 主要功能
 
@@ -26,7 +53,7 @@
 
 ## 安装
 
-克隆仓库或下载源码解压后，在仓库根目录运行对应平台的安装脚本（安装过程不会关闭当前 Antigravity，也不会改动 `config.json`）：
+可以直接前往 [GitHub Releases](https://github.com/pengzejinhk-blip/antigravity-thought-monitor/releases/latest) 下载最新的 `antigravity-thought-monitor-v1.1.0.zip` 解压，或克隆仓库后在项目根目录运行对应平台的安装脚本（安装过程不会关闭当前 Antigravity，也不会改动 `config.json`）：
 
 ### Windows (PowerShell)
 
@@ -72,6 +99,7 @@ sh ./uninstall.sh
 antigravity-thought-monitor/
 ├── plugin.json                        # Antigravity 插件清单
 ├── assets/logo.svg                    # 插件图标
+├── docs/screenshots/                  # README 界面预览截图
 ├── skills/thought-monitor/SKILL.md    # 聊天唤起右侧面板 Skill
 ├── sidecars/monitor/
 │   ├── sidecar.json                   # Sidecar Aux Pane 配置
