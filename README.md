@@ -6,16 +6,17 @@
 
 - **自动跟随最新会话**：默认锁定最近更新的会话，也可通过下拉框切换历史会话。
 - **按轮次与步骤分组**：清晰展示每轮用户请求摘要，以及每一步的模型名称、时间戳、思考摘要、Token 用量与工具调用预览。
-- **关键词搜索与过滤**：支持搜索并高亮思考内容/工具名、「仅看有思考」、一键折叠/展开全部。
+- **可选 0-Token 免费机翻（默认关闭）**：`v1.1.0` 新增右上角「`原文` / `双语` / `译文`」三态切换；开启后调用免费翻译接口（Google GTX + MyMemory 回退），自动保护反引号代码、URL 与文件路径，优先翻译最新步骤并缓存到本地 `~/.gemini/antigravity/plugin_data/thought-monitor/translate-cache.json`，不消耗任何 AI Token。
+- **关键词搜索与过滤**：支持搜索并高亮思考内容/工具名（同时匹配原文与译文）、「仅看有思考」、一键折叠/展开全部。
 - **智能滚动**：开启「自动滚到底部」后自动跟随新步骤；手动上滑查看历史时自动暂停，点击「↓ 回到最新」恢复。
-- **一键纠偏模板**：每步卡片提供「复制纠偏」按钮，一键复制带有步骤编号与摘要的纠偏话术。
+- **一键纠偏模板**：每步卡片提供「复制纠偏」按钮，一键复制带有步骤编号与摘要的纠偏话术（译文模式下优先摘取中文摘要）。
 - **自适应主题**：支持跟随系统、深色、浅色三种模式切换，专为右侧窄栏（320px–520px）优化。
 
 ## 隐私与安全设计
 
-- **纯本地只读**：仅读取本机 `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`，不联网、不上传任何数据。
+- **默认纯本地只读**：默认仅读取本机 `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`，不联网、不上传任何数据；仅在你主动切换至「双语」或「译文」模式时，才会将待翻译的英文思考摘要发送给 HTTPS 白名单翻译接口（`translate.googleapis.com` / `api.mymemory.translated.net`）。
 - **无侵入安装**：不修改 Antigravity 安装包（`app.asar`）和全局 `config.json`。
-- **零第三方依赖**：后端为纯 Node.js（>= 22）ESM 服务，前端为原生 HTML/CSS/JS，完全离线可用。
+- **零第三方依赖**：后端为纯 Node.js（>= 22）ESM 服务，前端为原生 HTML/CSS/JS。
 - **严格本地隔离**：仅绑定 `127.0.0.1`，启用 `Host` / `Origin` 校验、`X-Sidecar-Token` 恒定时间鉴权、会话 ID 白名单与严格 CSP。
 
 ## 环境要求
@@ -75,6 +76,7 @@ antigravity-thought-monitor/
 ├── sidecars/monitor/
 │   ├── sidecar.json                   # Sidecar Aux Pane 配置
 │   ├── server.mjs                     # 本地 HTTP 服务（零依赖）
+│   ├── translate.mjs                  # 可选 0-Token 免费机翻与本地缓存模块
 │   ├── ui.html                        # 面板页面
 │   ├── styles.css                     # 样式（深浅自适应）
 │   └── app.js                         # 轮询与交互逻辑

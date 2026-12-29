@@ -4,11 +4,12 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createTranslator } from './translate.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIND_HOST = '127.0.0.1';
 const DEFAULT_PORT = 18412;
-const SERVER_VERSION = '1.0.0';
+const SERVER_VERSION = '1.1.0';
 const CONV_ID_RE = /^[a-zA-Z0-9_-]{4,128}$/;
 
 const UI_CSP = [
@@ -174,6 +175,34 @@ function extractPresentedToken(req, urlObj) {
     if (bearer) return bearer;
   }
   return (urlObj.searchParams.get('token') || '').trim();
+}
+
+function readJsonBody(req, maxBytes = 256 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (chunks.length === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
 }
 
 function sendJson(res, status, payload) {
@@ -368,7 +397,18 @@ function main() {
   const port = resolvePort();
   let listeningPort = port || DEFAULT_PORT;
   const token = resolveAuthToken();
+  const appDataDir =
+    process.env.ANTIGRAVITY_APP_DATA_DIR?.trim() ||
+    path.join(os.homedir(), '.gemini', 'antigravity');
   const brainDir = resolveBrainDir();
+  const translator = createTranslator({
+    cachePath: path.join(
+      appDataDir,
+      'plugin_data',
+      'thought-monitor',
+      'translate-cache.json',
+    ),
+  });
 
   // LRU-like caches keyed by conversation id
   const metaCache = new Map();
@@ -463,7 +503,7 @@ function main() {
     };
   }
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     if (!isAllowedHostHeader(req.headers.host)) {
       sendJson(res, 403, { error: 'forbidden_host' });
       return;
@@ -475,7 +515,7 @@ function main() {
       if (isAllowedLoopbackOrigin(origin)) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
         res.setHeader(
           'Access-Control-Allow-Headers',
           'Content-Type, X-Sidecar-Token, Authorization',
@@ -640,6 +680,39 @@ function main() {
           latestModel: parsed.latestModel,
           turns: parsed.turns,
         });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/translate') {
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'invalid_body' });
+          return;
+        }
+        const rawText = typeof body?.text === 'string' ? body.text : '';
+        const text = rawText.trim();
+        if (!text || rawText.length > 16000) {
+          sendJson(res, 400, {
+            ok: false,
+            error: 'text must be a non-empty string up to 16000 characters',
+          });
+          return;
+        }
+        const targetLang =
+          typeof body?.targetLang === 'string' && body.targetLang.trim()
+            ? body.targetLang.trim()
+            : 'zh-CN';
+        try {
+          const result = await translator.translateText(text, targetLang);
+          sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          sendJson(res, 502, {
+            ok: false,
+            error: err?.message || 'translation_failed',
+          });
+        }
         return;
       }
 

@@ -4,7 +4,7 @@
     "server.mjs"
   ],
   "env": {
-    "NODE_USE_ENV_PROXY": "0"
+    "NODE_USE_ENV_PROXY": "1"
   },
   "restart_policy": "always",
   "display_name": "思维链监视器",

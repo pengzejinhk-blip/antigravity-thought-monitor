@@ -425,6 +425,48 @@ body {
   font-style: italic;
 }
 
+.step-translation {
+  border-left: 2px solid var(--accent);
+  padding-left: 9px;
+  margin-bottom: 8px;
+}
+
+.step-translation:last-child {
+  margin-bottom: 0;
+}
+
+.step-original-muted {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.translate-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.translate-retry {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.translate-retry:hover {
+  border-color: var(--accent);
+}
+
 .step-tools {
   display: flex;
   flex-wrap: wrap;
