@@ -17,7 +17,8 @@
         <span id="statusText" class="status-text">连接中…</span>
       </div>
       <div class="header-actions">
-        <button id="translateBtn" class="icon-btn" type="button" title="思维链翻译模式（0 Token 免费机翻）：原文 / 双语 / 译文">原文</button>
+        <button id="translateBtn" class="icon-btn" type="button" title="思维链翻译模式：原文 / 双语 / 译文">原文</button>
+        <button id="translateSettingsBtn" class="icon-btn settings-btn" type="button" title="翻译引擎设置（免费机翻 / 本地 LLM）" aria-label="翻译引擎设置">⚙</button>
         <button id="pauseBtn" class="icon-btn" type="button" title="暂停轮询">暂停</button>
         <button id="themeBtn" class="icon-btn" type="button" title="切换主题（自动/深色/浅色）">自动</button>
       </div>
@@ -66,6 +67,89 @@
     <footer class="footer-hint">
       <span>每一步推理落盘到 transcript.jsonl 后自动刷新，便于长任务中途及时纠偏。</span>
     </footer>
+  </div>
+
+  <div id="settingsModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle" class="modal-title">翻译引擎设置</h2>
+        <button id="closeSettingsBtn" class="icon-btn modal-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="engine-group" role="radiogroup" aria-label="选择翻译引擎">
+          <label class="engine-option">
+            <input id="engineFreeRadio" type="radio" name="translateEngine" value="free" checked />
+            <div class="engine-meta">
+              <div class="engine-name">免费机翻（0-Token）</div>
+              <div class="engine-desc">Google GTX + MyMemory 回退，免配置</div>
+            </div>
+          </label>
+          <label class="engine-option">
+            <input id="engineOpenAIRadio" type="radio" name="translateEngine" value="openai" />
+            <div class="engine-meta">
+              <div class="engine-name">本地 LLM / OpenAI 兼容 API</div>
+              <div class="engine-desc">支持 Ollama / LM Studio 本机离线，或 HTTPS 自定义接口</div>
+            </div>
+          </label>
+        </div>
+
+        <div id="openaiSettingsFields" class="openai-fields" hidden>
+          <div class="preset-row">
+            <span class="field-label-inline">快捷预设：</span>
+            <button id="presetOllamaBtn" class="preset-chip" type="button" data-url="http://127.0.0.1:11434/v1">Ollama 本机</button>
+            <button id="presetLmStudioBtn" class="preset-chip" type="button" data-url="http://127.0.0.1:1234/v1">LM Studio 本机</button>
+          </div>
+
+          <label class="field-block">
+            <span class="field-label">Base URL</span>
+            <input id="openaiBaseUrl" class="field-input" type="url" placeholder="http://127.0.0.1:1234/v1" autocomplete="off" spellcheck="false" />
+            <span id="baseUrlHint" class="field-hint"></span>
+          </label>
+
+          <div class="field-block">
+            <span class="field-label">模型名称</span>
+            <div class="field-row">
+              <input id="openaiModel" class="field-input" type="text" placeholder="例如 hy-mt3-1.8b 或 qwen2.5:7b" autocomplete="off" spellcheck="false" />
+              <button id="fetchModelsBtn" class="icon-btn" type="button">拉取模型</button>
+            </div>
+            <div id="modelChips" class="model-chips" hidden></div>
+          </div>
+
+          <div class="field-block">
+            <div class="field-label-row">
+              <span class="field-label">API Key（可选）</span>
+              <button id="clearApiKeyBtn" class="link-btn" type="button" hidden>清除已存 Key</button>
+            </div>
+            <input id="openaiApiKey" class="field-input" type="password" placeholder="本机 Ollama / LM Studio 可留空" autocomplete="off" />
+            <span id="apiKeyHint" class="field-hint">仅保存在本机 plugin_data 目录，绝不回显明文。</span>
+          </div>
+
+          <div class="field-inline-row">
+            <label class="field-block timeout-field">
+              <span class="field-label">超时（秒）</span>
+              <input id="openaiTimeoutSec" class="field-input" type="number" min="3" max="120" step="1" value="30" />
+            </label>
+          </div>
+
+          <label class="checkbox-field">
+            <input id="openaiFallbackToggle" type="checkbox" />
+            <span>
+              <strong>失败时回退到免费机翻</strong>
+              <small>默认关闭，确保本地 LLM 离线模式下不向外部发送内容。</small>
+            </span>
+          </label>
+        </div>
+
+        <div id="testResultBox" class="test-result" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button id="testSettingsBtn" class="icon-btn" type="button">测试连通性</button>
+        <div class="modal-footer-right">
+          <button id="cancelSettingsBtn" class="icon-btn" type="button">取消</button>
+          <button id="saveSettingsBtn" class="icon-btn primary-btn" type="button">保存</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" hidden></div>

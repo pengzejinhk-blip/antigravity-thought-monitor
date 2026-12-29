@@ -7,7 +7,8 @@
   const POLL_HIDDEN_MS = 4000;
   const REQUEST_TIMEOUT_MS = 8000;
   const TRANSLATE_TIMEOUT_MS = 15000;
-  const TRANSLATE_CONCURRENCY = 2;
+  const FREE_TRANSLATE_CONCURRENCY = 2;
+  const OPENAI_TRANSLATE_CONCURRENCY = 1;
   const LIVE_WINDOW_MS = 30000;
 
   const THEME_MODES = ['auto', 'dark', 'light'];
@@ -33,6 +34,19 @@
     toastTimer: null,
     theme: 'auto',
     translateMode: 'off',
+    translateConfig: {
+      engine: 'free',
+      openai: {
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        model: '',
+        timeoutMs: 30000,
+        fallbackToFree: false,
+        hasApiKey: false,
+        apiKeyMask: '',
+        isLoopback: true,
+      },
+    },
+    clearApiKeyDraft: false,
     translationCache: new Map(),
     translateQueue: [],
     translateInFlight: 0,
@@ -42,6 +56,7 @@
     statusDot: document.getElementById('statusDot'),
     statusText: document.getElementById('statusText'),
     translateBtn: document.getElementById('translateBtn'),
+    translateSettingsBtn: document.getElementById('translateSettingsBtn'),
     pauseBtn: document.getElementById('pauseBtn'),
     themeBtn: document.getElementById('themeBtn'),
     conversationSelect: document.getElementById('conversationSelect'),
@@ -54,6 +69,27 @@
     timeline: document.getElementById('timeline'),
     scrollBottomBtn: document.getElementById('scrollBottomBtn'),
     toast: document.getElementById('toast'),
+    settingsModal: document.getElementById('settingsModal'),
+    closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+    engineFreeRadio: document.getElementById('engineFreeRadio'),
+    engineOpenAIRadio: document.getElementById('engineOpenAIRadio'),
+    openaiSettingsFields: document.getElementById('openaiSettingsFields'),
+    presetOllamaBtn: document.getElementById('presetOllamaBtn'),
+    presetLmStudioBtn: document.getElementById('presetLmStudioBtn'),
+    openaiBaseUrl: document.getElementById('openaiBaseUrl'),
+    baseUrlHint: document.getElementById('baseUrlHint'),
+    openaiModel: document.getElementById('openaiModel'),
+    fetchModelsBtn: document.getElementById('fetchModelsBtn'),
+    modelChips: document.getElementById('modelChips'),
+    openaiApiKey: document.getElementById('openaiApiKey'),
+    apiKeyHint: document.getElementById('apiKeyHint'),
+    clearApiKeyBtn: document.getElementById('clearApiKeyBtn'),
+    openaiTimeoutSec: document.getElementById('openaiTimeoutSec'),
+    openaiFallbackToggle: document.getElementById('openaiFallbackToggle'),
+    testResultBox: document.getElementById('testResultBox'),
+    testSettingsBtn: document.getElementById('testSettingsBtn'),
+    cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
+    saveSettingsBtn: document.getElementById('saveSettingsBtn'),
   };
 
   function readPref(key, fallback) {
@@ -176,9 +212,46 @@
     }
   }
 
-  async function apiPost(pathname, body) {
+  function isCustomEngineActive() {
+    const cfg = state.translateConfig;
+    return Boolean(cfg && cfg.engine === 'openai' && cfg.openai?.model);
+  }
+
+  function updateEngineIndicators() {
+    const custom = isCustomEngineActive();
+    els.translateSettingsBtn.classList.toggle('has-custom-engine', custom);
+    if (custom) {
+      const model = state.translateConfig.openai.model;
+      const scope = state.translateConfig.openai.isLoopback ? '本机 LLM' : '自定义 API';
+      els.translateBtn.title = `思维链翻译模式（${scope}：${model}）：原文 / 双语 / 译文`;
+      els.translateSettingsBtn.title = `翻译引擎设置（当前：${scope} · ${model}）`;
+    } else {
+      els.translateBtn.title = '思维链翻译模式（0-Token 免费机翻）：原文 / 双语 / 译文';
+      els.translateSettingsBtn.title = '翻译引擎设置（当前：免费机翻）';
+    }
+  }
+
+  function getTranslateConcurrency() {
+    return isCustomEngineActive() ? OPENAI_TRANSLATE_CONCURRENCY : FREE_TRANSLATE_CONCURRENCY;
+  }
+
+  function getTranslateRequestTimeoutMs(overrideMs) {
+    if (Number.isFinite(overrideMs) && overrideMs > 0) return overrideMs;
+    if (isCustomEngineActive()) {
+      return Math.max(
+        TRANSLATE_TIMEOUT_MS,
+        (state.translateConfig.openai?.timeoutMs || 30000) + 5000,
+      );
+    }
+    return TRANSLATE_TIMEOUT_MS;
+  }
+
+  async function apiPost(pathname, body, timeoutMs) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TRANSLATE_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => controller.abort(),
+      getTranslateRequestTimeoutMs(timeoutMs),
+    );
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (TOKEN) headers['X-Sidecar-Token'] = TOKEN;
@@ -196,6 +269,233 @@
       return data;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  async function loadTranslateConfig() {
+    try {
+      const resp = await apiFetch('/api/translate/config');
+      if (resp && resp.ok && resp.config) {
+        state.translateConfig = resp.config;
+        updateEngineIndicators();
+      }
+    } catch {}
+  }
+
+  function isLoopbackBaseUrl(rawUrl) {
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+    } catch {
+      return false;
+    }
+  }
+
+  function updateBaseUrlHint() {
+    const raw = els.openaiBaseUrl.value.trim();
+    if (!raw) {
+      els.baseUrlHint.className = 'field-hint';
+      els.baseUrlHint.textContent = '本机地址支持 http:// 免 Key；远端地址需使用 https://。';
+      return;
+    }
+    let parsed;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      els.baseUrlHint.className = 'field-hint warn';
+      els.baseUrlHint.textContent = 'URL 格式无效，请填写完整地址（例如 http://127.0.0.1:1234/v1）。';
+      return;
+    }
+    if (isLoopbackBaseUrl(raw)) {
+      els.baseUrlHint.className = 'field-hint ok';
+      els.baseUrlHint.textContent = '本机环回地址：允许 http://，API Key 可留空，且自动绕过系统代理。';
+    } else if (parsed.protocol === 'https:') {
+      els.baseUrlHint.className = 'field-hint';
+      els.baseUrlHint.textContent = '远端 HTTPS API：需填写 API Key，已启用防 SSRF 校验。';
+    } else {
+      els.baseUrlHint.className = 'field-hint warn';
+      els.baseUrlHint.textContent = '远端地址必须使用 https://（仅本机 127.0.0.1 / localhost 允许 http://）。';
+    }
+  }
+
+  function updateEngineFieldsVisibility() {
+    const isOpenAI = els.engineOpenAIRadio.checked;
+    els.openaiSettingsFields.hidden = !isOpenAI;
+    els.testSettingsBtn.hidden = !isOpenAI;
+  }
+
+  function setTestResult(kind, text) {
+    if (!text) {
+      els.testResultBox.hidden = true;
+      els.testResultBox.textContent = '';
+      els.testResultBox.className = 'test-result';
+      return;
+    }
+    els.testResultBox.hidden = false;
+    els.testResultBox.className = `test-result ${kind}`;
+    els.testResultBox.textContent = text;
+  }
+
+  function renderModelChips(models) {
+    els.modelChips.textContent = '';
+    if (!Array.isArray(models) || models.length === 0) {
+      els.modelChips.hidden = true;
+      return;
+    }
+    const current = els.openaiModel.value.trim();
+    for (const modelId of models) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'model-chip';
+      if (modelId === current) chip.classList.add('selected');
+      chip.textContent = modelId;
+      chip.addEventListener('click', () => {
+        els.openaiModel.value = modelId;
+        for (const el of els.modelChips.querySelectorAll('.model-chip')) {
+          el.classList.toggle('selected', el.textContent === modelId);
+        }
+      });
+      els.modelChips.appendChild(chip);
+    }
+    els.modelChips.hidden = false;
+  }
+
+  function openSettingsModal() {
+    const cfg = state.translateConfig;
+    const openai = cfg?.openai || {};
+    state.clearApiKeyDraft = false;
+    els.engineFreeRadio.checked = cfg?.engine !== 'openai';
+    els.engineOpenAIRadio.checked = cfg?.engine === 'openai';
+    els.openaiBaseUrl.value = openai.baseUrl || 'http://127.0.0.1:11434/v1';
+    els.openaiModel.value = openai.model || '';
+    els.openaiApiKey.value = '';
+    els.openaiTimeoutSec.value = String(Math.round((openai.timeoutMs || 30000) / 1000));
+    els.openaiFallbackToggle.checked = Boolean(openai.fallbackToFree);
+
+    if (openai.hasApiKey) {
+      els.apiKeyHint.textContent = `已保存 Key（${openai.apiKeyMask || '****'}），留空则保留原 Key。`;
+      els.clearApiKeyBtn.hidden = false;
+    } else {
+      els.apiKeyHint.textContent = '仅保存在本机 plugin_data 目录，绝不回显明文。';
+      els.clearApiKeyBtn.hidden = true;
+    }
+
+    renderModelChips([]);
+    setTestResult('', '');
+    updateBaseUrlHint();
+    updateEngineFieldsVisibility();
+    els.settingsModal.hidden = false;
+  }
+
+  function closeSettingsModal() {
+    els.settingsModal.hidden = true;
+  }
+
+  function buildOpenAIDraft() {
+    const secRaw = Number(els.openaiTimeoutSec.value);
+    const sec = Number.isFinite(secRaw) ? Math.min(120, Math.max(3, Math.round(secRaw))) : 30;
+    return {
+      baseUrl: els.openaiBaseUrl.value.trim(),
+      model: els.openaiModel.value.trim(),
+      apiKey: els.openaiApiKey.value.trim(),
+      clearApiKey: state.clearApiKeyDraft,
+      timeoutMs: sec * 1000,
+      fallbackToFree: els.openaiFallbackToggle.checked,
+    };
+  }
+
+  async function handleFetchModels() {
+    const draft = buildOpenAIDraft();
+    els.fetchModelsBtn.disabled = true;
+    els.fetchModelsBtn.textContent = '拉取中…';
+    setTestResult('', '');
+    try {
+      const resp = await apiPost('/api/translate/test', { ...draft, action: 'models' }, 15000);
+      const models = Array.isArray(resp.models) ? resp.models : [];
+      if (models.length === 0) {
+        renderModelChips([]);
+        setTestResult('err', '已连接接口，但未返回任何可用模型。请确认服务已加载模型。');
+        return;
+      }
+      if (!els.openaiModel.value.trim()) {
+        const preferred = models.find((m) => !/embed/i.test(m)) || models[0];
+        els.openaiModel.value = preferred;
+      }
+      renderModelChips(models);
+      setTestResult('ok', `已拉取 ${models.length} 个模型，点击上方标签即可选用。`);
+    } catch (err) {
+      setTestResult('err', `拉取模型失败：${err?.message || err}`);
+    } finally {
+      els.fetchModelsBtn.disabled = false;
+      els.fetchModelsBtn.textContent = '拉取模型';
+    }
+  }
+
+  async function handleTestConnection() {
+    const draft = buildOpenAIDraft();
+    const clientTimeoutMs = Math.max(15000, draft.timeoutMs + 5000);
+    els.testSettingsBtn.disabled = true;
+    els.testSettingsBtn.textContent = '测试中…';
+    setTestResult('', '');
+    try {
+      const resp = await apiPost(
+        '/api/translate/test',
+        { ...draft, action: 'translate' },
+        clientTimeoutMs,
+      );
+      if (Array.isArray(resp.models) && resp.models.length > 0) {
+        renderModelChips(resp.models);
+      }
+      if (resp.testedModel && !els.openaiModel.value.trim()) {
+        els.openaiModel.value = resp.testedModel;
+      }
+      if (resp.note && !resp.sampleTranslation) {
+        setTestResult('ok', resp.note);
+      } else {
+        setTestResult(
+          'ok',
+          `连通成功 · 模型：${resp.testedModel} · 耗时：${resp.latencyMs} ms\n样句译文：${resp.sampleTranslation}`,
+        );
+      }
+    } catch (err) {
+      setTestResult('err', `测试失败：${err?.message || err}`);
+    } finally {
+      els.testSettingsBtn.disabled = false;
+      els.testSettingsBtn.textContent = '测试连通性';
+    }
+  }
+
+  async function handleSaveSettings() {
+    const engine = els.engineOpenAIRadio.checked ? 'openai' : 'free';
+    const prev = state.translateConfig;
+    const prevKey = `${prev?.engine}:${prev?.openai?.baseUrl}:${prev?.openai?.model}`;
+    const payload = {
+      engine,
+      openai: buildOpenAIDraft(),
+    };
+    els.saveSettingsBtn.disabled = true;
+    try {
+      const resp = await apiPost('/api/translate/config', payload, 10000);
+      state.translateConfig = resp.config;
+      state.clearApiKeyDraft = false;
+      updateEngineIndicators();
+      const nextKey = `${resp.config.engine}:${resp.config.openai?.baseUrl}:${resp.config.openai?.model}`;
+      if (nextKey !== prevKey) {
+        state.translationCache.clear();
+        state.translateQueue = [];
+      }
+      closeSettingsModal();
+      showToast(
+        resp.config.engine === 'openai'
+          ? `已切换至 ${resp.config.openai.model}`
+          : '已切换至免费机翻',
+      );
+      renderTimeline();
+    } catch (err) {
+      setTestResult('err', `保存失败：${err?.message || err}`);
+    } finally {
+      els.saveSettingsBtn.disabled = false;
     }
   }
 
@@ -229,7 +529,7 @@
   function pumpTranslateQueue() {
     while (
       state.translateMode !== 'off' &&
-      state.translateInFlight < TRANSLATE_CONCURRENCY &&
+      state.translateInFlight < getTranslateConcurrency() &&
       state.translateQueue.length > 0
     ) {
       const task = state.translateQueue.shift();
@@ -707,6 +1007,44 @@
     renderTimeline();
   });
 
+  els.translateSettingsBtn.addEventListener('click', openSettingsModal);
+  els.closeSettingsBtn.addEventListener('click', closeSettingsModal);
+  els.cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+  els.settingsModal.addEventListener('click', (e) => {
+    if (e.target === els.settingsModal) closeSettingsModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.settingsModal.hidden) {
+      closeSettingsModal();
+    }
+  });
+  els.engineFreeRadio.addEventListener('change', updateEngineFieldsVisibility);
+  els.engineOpenAIRadio.addEventListener('change', updateEngineFieldsVisibility);
+  els.openaiBaseUrl.addEventListener('input', updateBaseUrlHint);
+  els.presetOllamaBtn.addEventListener('click', () => {
+    els.openaiBaseUrl.value = els.presetOllamaBtn.dataset.url || 'http://127.0.0.1:11434/v1';
+    updateBaseUrlHint();
+  });
+  els.presetLmStudioBtn.addEventListener('click', () => {
+    els.openaiBaseUrl.value = els.presetLmStudioBtn.dataset.url || 'http://127.0.0.1:1234/v1';
+    updateBaseUrlHint();
+  });
+  els.clearApiKeyBtn.addEventListener('click', () => {
+    state.clearApiKeyDraft = true;
+    els.openaiApiKey.value = '';
+    els.apiKeyHint.textContent = '已标记清除 API Key，点击「保存」后生效。';
+    els.clearApiKeyBtn.hidden = true;
+  });
+  els.fetchModelsBtn.addEventListener('click', () => {
+    void handleFetchModels();
+  });
+  els.testSettingsBtn.addEventListener('click', () => {
+    void handleTestConnection();
+  });
+  els.saveSettingsBtn.addEventListener('click', () => {
+    void handleSaveSettings();
+  });
+
   els.pauseBtn.addEventListener('click', () => {
     state.paused = !state.paused;
     els.pauseBtn.textContent = state.paused ? '继续' : '暂停';
@@ -811,6 +1149,8 @@
   state.autoScroll = readPref('autoScroll', '1') !== '0';
   els.autoScrollToggle.checked = state.autoScroll;
 
+  updateEngineIndicators();
+  void loadTranslateConfig();
   void pollOnce(true).then(() => {
     requestAnimationFrame(() => scrollToBottom(true));
   });

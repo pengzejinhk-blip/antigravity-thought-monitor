@@ -9,7 +9,7 @@ import { createTranslator } from './translate.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIND_HOST = '127.0.0.1';
 const DEFAULT_PORT = 18412;
-const SERVER_VERSION = '1.1.0';
+const SERVER_VERSION = '1.2.0';
 const CONV_ID_RE = /^[a-zA-Z0-9_-]{4,128}$/;
 
 const UI_CSP = [
@@ -401,13 +401,10 @@ function main() {
     process.env.ANTIGRAVITY_APP_DATA_DIR?.trim() ||
     path.join(os.homedir(), '.gemini', 'antigravity');
   const brainDir = resolveBrainDir();
+  const pluginDataDir = path.join(appDataDir, 'plugin_data', 'thought-monitor');
   const translator = createTranslator({
-    cachePath: path.join(
-      appDataDir,
-      'plugin_data',
-      'thought-monitor',
-      'translate-cache.json',
-    ),
+    cachePath: path.join(pluginDataDir, 'translate-cache.json'),
+    configPath: path.join(pluginDataDir, 'translate-config.json'),
   });
 
   // LRU-like caches keyed by conversation id
@@ -680,6 +677,53 @@ function main() {
           latestModel: parsed.latestModel,
           turns: parsed.turns,
         });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/translate/config') {
+        sendJson(res, 200, { ok: true, config: translator.getPublicConfig() });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/translate/config') {
+        let body;
+        try {
+          body = await readJsonBody(req, 64 * 1024);
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'invalid_body' });
+          return;
+        }
+        try {
+          const config = translator.updateConfig(body);
+          sendJson(res, 200, { ok: true, config });
+        } catch (err) {
+          const status = err?.statusCode === 400 || err?.name === 'ValidationError' ? 400 : 500;
+          sendJson(res, status, {
+            ok: false,
+            error: err?.message || 'config_update_failed',
+          });
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/translate/test') {
+        let body;
+        try {
+          body = await readJsonBody(req, 64 * 1024);
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'invalid_body' });
+          return;
+        }
+        try {
+          const result = await translator.testOpenAIConfig(body);
+          sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          const status = err?.statusCode === 400 || err?.name === 'ValidationError' ? 400 : 502;
+          sendJson(res, status, {
+            ok: false,
+            error: err?.message || 'connection_test_failed',
+          });
+        }
         return;
       }
 
