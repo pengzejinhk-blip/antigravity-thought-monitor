@@ -1,0 +1,23 @@
+{
+  "command": "node",
+  "args": [
+    "server.mjs"
+  ],
+  "env": {
+    "NODE_USE_ENV_PROXY": "0"
+  },
+  "restart_policy": "always",
+  "display_name": "思维链监视器",
+  "description": "在右侧面板实时显示当前 Antigravity 会话的思维链（thinking）与步骤进度，方便在长任务中随时审阅并及时纠偏。",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "思维链监视器",
+    "views": [
+      {
+        "title": "思维链监视器",
+        "path": "/ui.html",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE"
+      }
+    ]
+  }
+}

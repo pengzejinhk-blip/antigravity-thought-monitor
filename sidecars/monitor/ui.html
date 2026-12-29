@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>思维链监视器</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/preload.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span id="statusDot" class="status-dot idle" title="状态"></span>
+        <h1 class="title">思维链监视器</h1>
+        <span id="statusText" class="status-text">连接中…</span>
+      </div>
+      <div class="header-actions">
+        <button id="pauseBtn" class="icon-btn" type="button" title="暂停轮询">暂停</button>
+        <button id="themeBtn" class="icon-btn" type="button" title="切换主题（自动/深色/浅色）">自动</button>
+      </div>
+    </header>
+
+    <section class="session-bar">
+      <select id="conversationSelect" class="conv-select" aria-label="选择会话">
+        <option value="auto">自动跟随最新会话</option>
+      </select>
+      <button id="refreshBtn" class="icon-btn" type="button" title="立即刷新">刷新</button>
+    </section>
+
+    <section class="filter-bar">
+      <div class="search-wrap">
+        <input
+          id="searchInput"
+          class="search-input"
+          type="search"
+          placeholder="搜索思考内容或工具名称…"
+          autocomplete="off"
+        />
+      </div>
+      <div class="filter-toggles">
+        <label class="chip-toggle">
+          <input id="onlyThinkingToggle" type="checkbox" checked />
+          <span>仅看有思考</span>
+        </label>
+        <label class="chip-toggle">
+          <input id="autoScrollToggle" type="checkbox" checked />
+          <span>自动滚到底部</span>
+        </label>
+        <button id="expandAllBtn" class="chip-btn" type="button">折叠全部</button>
+      </div>
+    </section>
+
+    <div id="statsBar" class="stats-bar" hidden></div>
+
+    <main id="timeline" class="timeline" aria-live="polite">
+      <div class="empty-state">正在读取本地会话思维链…</div>
+    </main>
+
+    <button id="scrollBottomBtn" class="scroll-bottom-btn" type="button" hidden>
+      ↓ 回到最新
+    </button>
+
+    <footer class="footer-hint">
+      <span>每一步推理落盘到 transcript.jsonl 后自动刷新，便于长任务中途及时纠偏。</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</body>
+</html>
